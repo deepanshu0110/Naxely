@@ -61,6 +61,16 @@ generation, not after PDF generation, not "once all processing is done."
 The dataframe is already parsed into memory by that point; nothing
 downstream needs the stored file.
 
+**Never delete storage objects with SQL.** Never set
+`storage.allow_delete_query` and never `DELETE FROM storage.*` tables
+directly — deleting `storage.objects` rows with SQL leaves the actual
+files orphaned in the bucket (learned 2026-12-30, Phase 2 Step 6).
+All storage deletions must go through the Storage API
+(`storage.from(bucket).remove([...])` via `_run_sync` in backend code,
+or the Supabase Storage API with the service-role key in scripts).
+Restores of `storage.objects` rows from a dump for API deletion are the
+only acceptable SQL touch, and only to re-index files that still exist.
+
 ## Workflow
 
 - One prompt = one feature. Do not combine multiple prompts into one run.

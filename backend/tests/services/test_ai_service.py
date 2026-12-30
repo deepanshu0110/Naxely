@@ -1218,10 +1218,30 @@ class TestRoundStats:
 
 
 class TestValidateApiKeyOtherProviders:
-    def test_gemini_always_valid(self):
+    def test_gemini_valid_calls_api(self):
         from unittest.mock import patch
         from app.services.ai_service import validate_api_key
-        result = validate_api_key("gemini", "any-key")
+        with patch("app.services.ai_service.call_gemini", return_value="OK") as mock_call:
+            result = validate_api_key("gemini", "any-key")
+        assert result["valid"] is True
+        mock_call.assert_called_once()
+
+    def test_gemini_invalid_key_rejected(self):
+        from unittest.mock import patch
+        from fastapi import HTTPException
+        from app.services.ai_service import validate_api_key
+        with patch("app.services.ai_service.call_gemini",
+                   side_effect=HTTPException(status_code=400, detail="Invalid API key — please update in Settings")):
+            result = validate_api_key("gemini", "bad-key")
+        assert result["valid"] is False
+
+    def test_gemini_rate_limit_is_non_auth_error(self):
+        from unittest.mock import patch
+        from fastapi import HTTPException
+        from app.services.ai_service import validate_api_key
+        with patch("app.services.ai_service.call_gemini",
+                   side_effect=HTTPException(status_code=429, detail="AI rate limit — try again in 60 seconds")):
+            result = validate_api_key("gemini", "any-key")
         assert result["valid"] is True
 
     def test_claude_valid(self):

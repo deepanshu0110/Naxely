@@ -363,11 +363,10 @@ def validate_api_key(provider: str, api_key: str) -> dict:
     if not config:
         return {"valid": False, "message": f"Unknown provider: {provider}"}
 
-    if provider == "gemini":
-        return {"valid": True, "message": ""}
-
     try:
-        if provider == "claude":
+        if provider == "gemini":
+            call_gemini("hi", "", api_key, timeout=10)
+        elif provider == "claude":
             call_claude("hi", "", api_key, timeout=10)
         else:
             call_openai_compat("hi", "", api_key, timeout=10, base_url=config["base_url"], model=config["model"])
