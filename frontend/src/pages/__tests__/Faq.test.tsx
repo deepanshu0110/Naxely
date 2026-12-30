@@ -40,6 +40,6 @@ describe('FAQ page', () => {
 
   it('renders a Footer with Naxely copyright', () => {
     renderPage()
-    expect(screen.getByText(/Naxely © 2026/)).toBeInTheDocument()
+    expect(screen.getByText(new RegExp(`Naxely © ${new Date().getFullYear()}`))).toBeInTheDocument()
   })
 })

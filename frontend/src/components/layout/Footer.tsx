@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { CURRENT_YEAR } from '@/lib/dates'
 
 export default function Footer() {
   return (
@@ -30,7 +31,7 @@ export default function Footer() {
           <span className="text-gray-300">·</span>
           <Link to="/refund" className="hover:text-ink">Refund Policy</Link>
         </div>
-        <p className="mt-4 text-xs text-gray-600">Naxely © 2026</p>
+        <p className="mt-4 text-xs text-gray-600">Naxely © {CURRENT_YEAR}</p>
         <div className="mt-4 flex justify-center gap-4">
           <a href="https://toolfio.com" target="_blank" rel="noopener"><img src="https://toolfio.com/toolfio-dark-badge.png" alt="Featured on Toolfio" width="200" height="54" /></a>
           <a href="https://ideakiln.com/ideas/naxely" target="_blank" rel="noopener"><img src="https://ideakiln.com/light.svg" alt="Featured on Idea Kiln" width="200" height="54" /></a>

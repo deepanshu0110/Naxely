@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { CURRENT_YEAR } from '@/lib/dates'
 import { Link } from 'react-router-dom'
 import { Head } from 'vite-react-ssg'
 import {
@@ -1119,7 +1120,7 @@ export default function Landing() {
           </div>
           </div>
           <p className="mt-4 text-center text-xs text-gray-600">
-            Made in India 🇮🇳 · Naxely © 2026
+            Made in India 🇮🇳 · Naxely © {CURRENT_YEAR}
           </p>
           <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs text-gray-600">
             <Link to="/about" className="hover:text-ink">About</Link>

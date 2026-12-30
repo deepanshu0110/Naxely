@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { Head } from 'vite-react-ssg'
 import Navbar from '@/components/layout/Navbar'
+import { CURRENT_YEAR } from '@/lib/dates'
 
 const entries = [
   {
@@ -128,7 +129,7 @@ export default function Changelog() {
       <footer className="border-t border-gray-200 px-6 py-12">
         <div className="mx-auto max-w-5xl text-center">
           <p className="text-xs text-gray-600">
-            Made in India 🇮🇳 · Naxely &copy; 2026
+            Made in India 🇮🇳 · Naxely &copy; {CURRENT_YEAR}
           </p>
           <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs text-gray-600">
             <Link to="/about" className="hover:text-ink">About</Link>
