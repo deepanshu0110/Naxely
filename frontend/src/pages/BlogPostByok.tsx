@@ -20,7 +20,7 @@ export default function BlogPostByok() {
         <meta name="twitter:title" content="BYOK AI Reporting Tool: Bring Your Own Key Explained" />
         <meta name="twitter:description" content="What BYOK means for AI reporting tools, why it saves money, and how Naxely lets you connect Gemini, Groq, OpenAI, Claude, and more — at cost, with no markup." />
         <meta name="twitter:image" content="https://www.naxely.com/og-image.png" />
-        <script type="application/ld+json">{JSON.stringify({"@context":"https://schema.org","@type":"BlogPosting","headline":"BYOK AI Reporting Tool: Bring Your Own Key Explained","description":"Learn what BYOK means for AI reporting tools, why it saves money, and how Naxely lets you connect Gemini, Groq, OpenAI, Claude, and more — at cost, with no markup.","url":"https://www.naxely.com/blog/byok-ai-reporting-tool","datePublished":"2026-07-04T00:00:00Z","dateModified":"2026-09-25T00:00:00Z","author":{"@type":"Person","name":"Deepanshu Garg","url":"https://www.naxely.com/about"},"publisher":{"@type":"Organization","name":"Naxely","url":"https://www.naxely.com","sameAs":["https://www.linkedin.com/company/naxely-app","https://www.crunchbase.com/organization/naxely","https://www.producthunt.com/products/naxely"]},"image":"https://www.naxely.com/og-image.png"})}</script>
+        <script type="application/ld+json">{JSON.stringify({"@context":"https://schema.org","@type":"BlogPosting","headline":"BYOK AI Reporting Tool: Bring Your Own Key Explained","description":"Learn what BYOK means for AI reporting tools, why it saves money, and how Naxely lets you connect Gemini, Groq, OpenAI, Claude, and more — at cost, with no markup.","url":"https://www.naxely.com/blog/byok-ai-reporting-tool","datePublished":"2026-07-04T00:00:00Z","dateModified":"2026-12-30T00:00:00Z","author":{"@type":"Person","name":"Deepanshu Garg","url":"https://www.naxely.com/about"},"publisher":{"@type":"Organization","name":"Naxely","url":"https://www.naxely.com","sameAs":["https://www.linkedin.com/company/naxely-app","https://www.crunchbase.com/organization/naxely","https://www.producthunt.com/products/naxely"]},"image":"https://www.naxely.com/og-image.png"})}</script>
         <script type="application/ld+json">{JSON.stringify({"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://www.naxely.com/"}, {"@type": "ListItem", "position": 2, "name": "Blog", "item": "https://www.naxely.com/blog"}, {"@type": "ListItem", "position": 3, "name": "BYOK AI Reporting Tool: Bring Your Own Key Explained", "item": "https://www.naxely.com/blog/byok-ai-reporting-tool"}]})}</script>
       </Head>
       <Navbar />
@@ -33,7 +33,7 @@ export default function BlogPostByok() {
         <p className="text-xs text-gray-400 mb-10">July 4, 2026</p>
 
         <div className="mx-auto max-w-xl text-ink/55 dark:text-paper/45 text-sm leading-relaxed space-y-5">
-          <p>If you've shopped for an AI-powered reporting tool recently, you've probably run into the same wall: a $29 or $49/month subscription that bundles in "AI credits" you can't fully see, control, or predict. Hit your limit mid-report, and you're stuck waiting for next month's reset.</p>
+          <p>If you've shopped for an AI-powered reporting tool recently, you've probably run into the same wall: a subscription that bundles in "AI credits" you can't fully see, control, or predict. Hit your limit mid-report, and you're stuck waiting for next month's reset.</p>
 
           <p>Naxely works differently. It's a <strong>BYOK (Bring Your Own Key) reporting tool</strong> on Pro and Agency — you connect your own API key from a supported AI provider, and you pay that provider directly. Naxely never marks up your AI usage. The Free tier includes AI with no key needed.</p>
 
@@ -50,7 +50,7 @@ export default function BlogPostByok() {
           </ul>
 
           <h2 className="font-semibold text-ink dark:text-paper text-base mt-8">How much does BYOK actually save?</h2>
-          <p>Based on typical AI tool pricing patterns, BYOK users commonly pay <strong>$1–5/month in direct API costs</strong> for AI features that a bundled subscription tool would charge <strong>$20–50/month or more</strong> for the same usage. The exact savings depend on your report volume and which provider you choose, but the pattern holds broadly: cutting out the markup layer is where the savings come from.</p>
+          <p>With BYOK, you pay your AI provider directly at its published rates, with no markup from Naxely. Bundled tools fold AI into the subscription price, so you can't see what the AI part costs you. The exact savings depend on your report volume and which provider you choose, but the pattern holds broadly: cutting out the markup layer is where the savings come from.</p>
           <p>Naxely supports <strong>seven providers</strong> so you can pick the best price-to-quality ratio for each report type:</p>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
