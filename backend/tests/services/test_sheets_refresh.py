@@ -327,7 +327,6 @@ class TestCreateScheduledReportSheetsUrl:
     @pytest.mark.asyncio
     async def test_persists_sheets_url_from_upload(self):
         from app.api.routes.scheduled_reports import create_scheduled_report
-        from app.api.routes.scheduled_reports import ScheduledReportCreate
         from app.core.database import AsyncSession
 
         mock_db = AsyncMock(spec=AsyncSession)
@@ -337,8 +336,9 @@ class TestCreateScheduledReportSheetsUrl:
             "name": "Weekly Sheets Report",
             "frequency": "weekly",
             "next_run_at": datetime.now(timezone.utc),
+            "last_run_at": None,
             "recipient_emails": ["a@b.com"],
-            "csv_storage_path": "permanent/user-1/test.csv",
+            "csv_storage_path": None,
             "config_json": None,
             "is_active": True,
             "created_at": datetime.now(timezone.utc),
@@ -348,16 +348,9 @@ class TestCreateScheduledReportSheetsUrl:
             "sheets_url": SAMPLE_SHEETS_URL,
         }
 
-        mock_second = MagicMock()
-        mock_second.mappings.return_value.first.return_value = {
-            "id": "sched-insert-2",
-            "name": "Weekly Sheets Report",
-        }
-
         mock_db.execute.side_effect = [
-            mock_result,   # SELECT upload lookup
+            mock_result,   # SELECT upload lookup (sheets upload owned by user-1)
             mock_result,   # INSERT scheduled_reports
-            mock_second,   # UPDATE csv_storage_path
         ]
 
         from app.models.user import User
@@ -365,24 +358,18 @@ class TestCreateScheduledReportSheetsUrl:
         user.id = "user-1"
         user.tier = "agency"
 
-        body = ScheduledReportCreate(
-            upload_id="upl-1",
+        # Phase 2 Step 6: Sheets schedules keep upload_id path, no file copy.
+        result = await create_scheduled_report(
             name="Weekly Sheets Report",
             frequency="weekly",
-            recipient_emails=["a@b.com"],
+            recipient_emails='["a@b.com"]',
+            upload_id="upl-1",
+            current_user=user,
+            db=mock_db,
         )
 
-        with (
-            patch("app.api.routes.scheduled_reports.copy_upload_to_scheduled_source",
-                  new_callable=AsyncMock, return_value="permanent/user-1/test.csv"),
-        ):
-            result = await create_scheduled_report(
-                body=body,
-                current_user=user,
-                db=mock_db,
-            )
-
-            assert result.sheets_url == SAMPLE_SHEETS_URL
+        assert result.sheets_url == SAMPLE_SHEETS_URL
+        assert result.csv_storage_path is None
 
 
 # ── Insertion Point 5: _run_all_scheduled_reports — live fetch / fallback ────

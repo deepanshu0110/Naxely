@@ -1794,7 +1794,7 @@ class TestStoreCsvUpload:
         assert "Failed to upload file" in exc.value.detail
 
     @pytest.mark.asyncio
-    async def test_store_csv_upload_scheduled_source_fails_with_cleanup(self):
+    async def test_store_csv_upload_permanent_fails_cleans_up_primary(self):
         from unittest.mock import MagicMock, patch
         import pandas as pd
         from fastapi import HTTPException
@@ -1813,7 +1813,7 @@ class TestStoreCsvUpload:
             call_log.append((bucket, path))
             if len(call_log) == 1:
                 return MagicMock()
-            raise Exception("scheduled-source down")
+            raise Exception("permanent down")
 
         with patch("app.api.routes.reports._get_supabase") as mock_supabase:
             mock_storage = MagicMock()
@@ -1824,10 +1824,13 @@ class TestStoreCsvUpload:
                 await _store_csv_upload(
                     db=db, user_id="user-1", csv_bytes=b"a\n1",
                     source_type="csv", filename="t.csv", df=df,
+                    keep_permanent=True,
                 )
 
         assert exc.value.status_code == 500
-        assert "scheduled-source copy" in exc.value.detail
+        assert "permanent copy" in exc.value.detail
+        # Primary copy was cleaned up after the permanent write failed.
+        assert mock_storage.from_.return_value.remove.called
 
     @pytest.mark.asyncio
     async def test_store_csv_upload_permanent_copy_fails_with_cleanup(self):
@@ -1858,6 +1861,7 @@ class TestStoreCsvUpload:
                 await _store_csv_upload(
                     db=db, user_id="user-1", csv_bytes=b"a\n1",
                     source_type="csv", filename="t.csv", df=df,
+                    keep_permanent=True,
                 )
 
         assert exc.value.status_code == 500
@@ -1929,6 +1933,7 @@ class TestStoreCsvUpload:
                 await _store_csv_upload(
                     db=db, user_id="user-1", csv_bytes=b"a\n1",
                     source_type="csv", filename="t.csv", df=df,
+                    keep_permanent=True,
                 )
 
         assert len(remove_called) >= 1
