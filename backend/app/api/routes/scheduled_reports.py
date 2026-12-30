@@ -8,7 +8,7 @@ import uuid
 import sentry_sdk
 from datetime import datetime, timezone, timedelta
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Header
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Header, Form, File, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, field_validator
 from sqlalchemy import text
@@ -21,7 +21,9 @@ from app.models.user import User
 from app.services.email_service import send_email
 from app.services import sheets_service
 from app.services.report_service import run_report_pipeline, _get_supabase, _run_sync
-from app.services.scheduled_report_service import copy_upload_to_scheduled_source
+# Mirrors reports.py upload limits for schedule source files.
+SCHEDULE_ALLOWED_MIME_TYPES = ["text/csv", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"]
+SCHEDULE_MAX_FILE_SIZE = 10 * 1024 * 1024
 
 logger = logging.getLogger(__name__)
 
@@ -130,51 +132,66 @@ def _row_to_response(row: dict) -> ScheduledReportResponse:
 
 @router.post("/scheduled-reports", response_model=ScheduledReportResponse)
 async def create_scheduled_report(
-    body: ScheduledReportCreate,
+    name: str = Form(...),
+    frequency: str = Form(...),
+    recipient_emails: str = Form(...),
+    template_id: str | None = Form(None),
+    workspace_id: str | None = Form(None),
+    config_json: str | None = Form(None),
+    upload_id: str | None = Form(None),
+    file: UploadFile | None = File(None),
     current_user: User = Depends(require_agency),
     db: AsyncSession = Depends(get_db),
 ):
-    logger.info(
-        "SCHEDULED_REPORT_DIAGNOSTIC create attempt — upload_id=%s, user_id=%s (type=%s), user.id=%s",
-        body.upload_id,
-        str(current_user.id),
-        type(current_user.id).__name__,
-        current_user.id,
-    )
-    upload_result = await db.execute(
-        text("SELECT id, user_id, source_type FROM uploads WHERE id = :uid"),
-        {"uid": body.upload_id},
-    )
-    upload = upload_result.mappings().first()
-    if upload:
-        logger.info(
-            "SCHEDULED_REPORT_DIAGNOSTIC upload found in DB — upload_id=%s, upload[user_id]=%s (type=%s), str(current_user.id)=%s",
-            upload["id"],
-            upload["user_id"],
-            type(upload["user_id"]).__name__,
-            str(current_user.id),
-        )
-    else:
-        logger.warning(
-            "SCHEDULED_REPORT_DIAGNOSTIC upload NOT FOUND in DB for upload_id=%s",
-            body.upload_id,
-        )
-    if not upload or str(upload["user_id"]) != str(current_user.id):
-        logger.error(
-            "SCHEDULED_REPORT_DIAGNOSTIC rejecting — upload_found=%s, "
-            "upload[user_id]=%r (type=%s), current_user.id=%r (type=%s), "
-            "str(upload[user_id])=%r, str(current_user.id)=%r",
-            upload is not None,
-            upload["user_id"] if upload else None,
-            type(upload["user_id"]).__name__ if upload else "N/A",
-            current_user.id,
-            type(current_user.id).__name__,
-            str(upload["user_id"]) if upload else None,
-            str(current_user.id),
-        )
-        raise HTTPException(status_code=404, detail="Upload not found")
+    """Create a schedule. File schedules upload the CSV/XLSX in this form
+    (stored once as scheduled-sources/{schedule_id}.csv, deleted with the
+    schedule). Google Sheets schedules pass upload_id of a sheets upload
+    and are unchanged (live fetch at run time, no file copy)."""
+    # FastAPI Form/File defaults are param objects when called directly (tests);
+    # normalize anything non-str to None (real web requests already inject None).
+    upload_id = upload_id if isinstance(upload_id, str) else None
+    template_id = template_id if isinstance(template_id, str) else None
+    workspace_id = workspace_id if isinstance(workspace_id, str) else None
+    config_json = config_json if isinstance(config_json, str) else None
+    if frequency not in ALLOWED_FREQUENCIES:
+        raise HTTPException(status_code=422, detail=f"frequency must be one of: {', '.join(sorted(ALLOWED_FREQUENCIES))}")
+    try:
+        recipients = json.loads(recipient_emails)
+    except (json.JSONDecodeError, TypeError):
+        raise HTTPException(status_code=422, detail="recipient_emails must be a JSON array")
+    if not isinstance(recipients, list) or not recipients:
+        raise HTTPException(status_code=422, detail="recipient_emails must not be empty")
 
-    next_run_at = _compute_next_run(body.frequency)
+    sheets_url: str | None = None
+    content: bytes | None = None
+    content_type = "text/csv"
+
+    if isinstance(file, UploadFile):
+        if file.content_type not in SCHEDULE_ALLOWED_MIME_TYPES:
+            raise HTTPException(status_code=400, detail=f"Only CSV and XLSX files are allowed. Received: {file.content_type}")
+        content = await file.read()
+        if len(content) > SCHEDULE_MAX_FILE_SIZE:
+            raise HTTPException(status_code=400, detail="File too large. Maximum size is 10MB.")
+        content_type = file.content_type
+    elif upload_id:
+        upload_result = await db.execute(
+            text("SELECT id, user_id, source_type, sheets_url FROM uploads WHERE id = :uid"),
+            {"uid": upload_id},
+        )
+        upload = upload_result.mappings().first()
+        if not upload or str(upload["user_id"]) != str(current_user.id):
+            raise HTTPException(status_code=404, detail="Upload not found")
+        if not upload.get("sheets_url"):
+            raise HTTPException(
+                status_code=400,
+                detail="Upload the file again in this form to schedule it from a file. "
+                       "Only Google Sheets uploads can be scheduled by upload_id.",
+            )
+        sheets_url = upload["sheets_url"]
+    else:
+        raise HTTPException(status_code=400, detail="Provide a file, or an upload_id for a Google Sheets schedule.")
+
+    next_run_at = _compute_next_run(frequency)
 
     result = await db.execute(
         text("""
@@ -189,46 +206,47 @@ async def create_scheduled_report(
         """),
         {
             "user_id": str(current_user.id),
-            "template_id": body.template_id,
-            "workspace_id": body.workspace_id,
-            "name": body.name,
-            "frequency": body.frequency,
+            "template_id": template_id,
+            "workspace_id": workspace_id,
+            "name": name,
+            "frequency": frequency,
             "next_run_at": next_run_at,
-            "recipient_emails": body.recipient_emails,
-            "config_json": body.config_json,
-            "sheets_url": upload.get("sheets_url"),
+            "recipient_emails": recipients,
+            "config_json": config_json,
+            "sheets_url": sheets_url,
         },
     )
-    await db.commit()
-
     row = result.mappings().first()
     if not row:
         raise HTTPException(status_code=500, detail="Failed to create scheduled report")
+    row_data = dict(row)
+    scheduled_report_id = str(row_data["id"])
 
-    scheduled_report_id = str(row["id"])
-
-    file_ext = "csv" if upload.get("source_type", "csv") == "csv" else "xlsx"
-
-    try:
-        storage_path = await copy_upload_to_scheduled_source(
-            upload_id=body.upload_id,
-            scheduled_report_id=scheduled_report_id,
-            user_id=str(current_user.id),
-            file_ext=file_ext,
-        )
+    if content is not None:
+        dest_path = f"{scheduled_report_id}.csv"
+        try:
+            await _run_sync(
+                _get_supabase().storage.from_("scheduled-sources").upload,
+                dest_path,
+                content,
+                {"content-type": content_type},
+            )
+        except Exception as e:
+            logger.error("Failed to store schedule source file %s: %s", dest_path, e)
+            await db.execute(
+                text("DELETE FROM scheduled_reports WHERE id = :rid"),
+                {"rid": scheduled_report_id},
+            )
+            await db.commit()
+            raise HTTPException(status_code=500, detail="Failed to save schedule source file")
         await db.execute(
             text("UPDATE scheduled_reports SET csv_storage_path = :path WHERE id = :rid"),
-            {"path": storage_path, "rid": scheduled_report_id},
+            {"path": dest_path, "rid": scheduled_report_id},
         )
-        await db.commit()
-        row_data = dict(row)
-        row_data["csv_storage_path"] = storage_path
-    except Exception as e:
-        logger.error("Failed to copy CSV for scheduled report %s: %s", scheduled_report_id, e)
-        raise HTTPException(status_code=500, detail="Failed to copy CSV source")
+        row_data["csv_storage_path"] = dest_path
 
+    await db.commit()
     return _row_to_response(row_data)
-
 
 @router.get("/scheduled-reports", response_model=list[ScheduledReportResponse])
 async def list_scheduled_reports(
@@ -296,7 +314,18 @@ async def delete_scheduled_report(
     current_user: User = Depends(require_agency),
     db: AsyncSession = Depends(get_db),
 ):
-    await _get_scheduled_report_or_404(report_id, str(current_user.id), db)
+    existing = await _get_scheduled_report_or_404(report_id, str(current_user.id), db)
+
+    # Deleting the schedule deletes its source file (Phase 2 Step 6).
+    csv_storage_path = existing.get("csv_storage_path")
+    if csv_storage_path:
+        try:
+            await _run_sync(
+                _get_supabase().storage.from_("scheduled-sources").remove,
+                [csv_storage_path.split("/")[-1]],
+            )
+        except Exception as e:
+            logger.warning("Failed to delete schedule source %s (non-fatal): %s", csv_storage_path, e)
 
     await db.execute(
         text("DELETE FROM scheduled_reports WHERE id = :rid"),

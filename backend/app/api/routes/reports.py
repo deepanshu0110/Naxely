@@ -140,13 +140,15 @@ async def _store_csv_upload(
     extra_meta: dict | None = None,
     sheets_url: str | None = None,
     excel_sheet_info: dict | None = None,
+    keep_permanent: bool = False,
 ) -> dict:
     """Store CSV bytes to Supabase Storage and insert into uploads table.
 
-    Mirrors the exact storage paths used by upload_file():
-    - uploads/{user_id}/{upload_id}/raw.{ext}
-    - scheduled-sources/{upload_id}/raw.{ext}
-    - uploads/permanent/{user_id}/{upload_id}.{ext}
+    Writes the primary copy uploads/{user_id}/{upload_id}/raw.{ext}, which is
+    deleted after generation. When keep_permanent (Agency tier, for PPTX
+    export) it also writes uploads/permanent/{user_id}/{upload_id}.{ext}.
+    No scheduled-sources copy is written at upload time (Phase 2 Step 6):
+    schedules upload their file in the schedule form instead.
 
     Returns dict with keys: id, file_url, columns
     """
@@ -166,53 +168,27 @@ async def _store_csv_upload(
         sentry_sdk.capture_exception(e)
         raise HTTPException(status_code=500, detail=f"Failed to upload file to storage: {str(e)}")
 
-    scheduled_source_path = f"{upload_id}/raw.{file_ext}"
-    try:
-        await _run_sync(
-            _get_supabase().storage.from_("scheduled-sources").upload,
-            scheduled_source_path,
-            csv_bytes,
-            {"content-type": content_type},
-        )
-    except Exception as e:
+    if keep_permanent:
+        permanent_path = f"permanent/{user_id}/{upload_id}.{file_ext}"
         try:
             await _run_sync(
-                _get_supabase().storage.from_("uploads").remove, [storage_path],
+                _get_supabase().storage.from_("uploads").upload,
+                permanent_path,
+                csv_bytes,
+                {"content-type": content_type},
             )
-        except Exception:
-            pass
-        sentry_sdk.capture_exception(e)
-        raise HTTPException(
-            status_code=500,
-            detail=f"Failed to save scheduled-source copy: {str(e)}",
-        )
-
-    permanent_path = f"permanent/{user_id}/{upload_id}.{file_ext}"
-    try:
-        await _run_sync(
-            _get_supabase().storage.from_("uploads").upload,
-            permanent_path,
-            csv_bytes,
-            {"content-type": content_type},
-        )
-    except Exception as e:
-        try:
-            await _run_sync(
-                _get_supabase().storage.from_("uploads").remove, [storage_path],
+        except Exception as e:
+            try:
+                await _run_sync(
+                    _get_supabase().storage.from_("uploads").remove, [storage_path],
+                )
+            except Exception:
+                pass
+            sentry_sdk.capture_exception(e)
+            raise HTTPException(
+                status_code=500,
+                detail=f"Failed to save permanent copy: {str(e)}",
             )
-        except Exception:
-            pass
-        try:
-            await _run_sync(
-                _get_supabase().storage.from_("scheduled-sources").remove, [scheduled_source_path],
-            )
-        except Exception:
-            pass
-        sentry_sdk.capture_exception(e)
-        raise HTTPException(
-            status_code=500,
-            detail=f"Failed to save permanent copy: {str(e)}",
-        )
 
     columns_meta = detect_column_types(df)
     # Compute coercion stats for date/metric columns (silent data-quality loss during normalization)
@@ -268,12 +244,6 @@ async def _store_csv_upload(
         try:
             await _run_sync(
                 _get_supabase().storage.from_("uploads").remove, [storage_path],
-            )
-        except Exception:
-            pass
-        try:
-            await _run_sync(
-                _get_supabase().storage.from_("scheduled-sources").remove, [scheduled_source_path],
             )
         except Exception:
             pass
@@ -373,6 +343,7 @@ async def upload_file(
         file_ext=file_ext,
         content_type=content_type,
         excel_sheet_info=excel_sheet_info,
+        keep_permanent=(current_user.tier == "agency"),
     )
     upload_id = upload_record["id"]
     storage_path = upload_record["file_url"]
@@ -496,6 +467,7 @@ async def upload_sheets(
         filename=filename,
         df=df,
         sheets_url=sheets_url,
+        keep_permanent=(current_user.tier == "agency"),
     )
 
     preview_rows = []
@@ -596,46 +568,23 @@ async def sample_upload(
         sentry_sdk.capture_exception(e)
         raise HTTPException(status_code=500, detail=f"Failed to upload sample to storage: {str(e)}")
 
-    scheduled_source_path = f"{upload_id}/raw.{file_ext}"
-    try:
-        await _run_sync(
-            _get_supabase().storage.from_("scheduled-sources").upload,
-            scheduled_source_path,
-            content,
-            {"content-type": "text/csv"},
-        )
-    except Exception as e:
+    if getattr(current_user, "tier", None) == "agency":
+        permanent_path = f"permanent/{current_user.id}/{upload_id}.{file_ext}"
         try:
             await _run_sync(
-                _get_supabase().storage.from_("uploads").remove, [storage_path],
+                _get_supabase().storage.from_("uploads").upload,
+                permanent_path,
+                content,
+                {"content-type": "text/csv"},
             )
-        except Exception:
-            pass
-        sentry_sdk.capture_exception(e)
-        raise HTTPException(status_code=500, detail=f"Failed to save scheduled-source copy: {str(e)}")
-
-    permanent_path = f"permanent/{current_user.id}/{upload_id}.{file_ext}"
-    try:
-        await _run_sync(
-            _get_supabase().storage.from_("uploads").upload,
-            permanent_path,
-            content,
-            {"content-type": "text/csv"},
-        )
-    except Exception as e:
-        try:
-            await _run_sync(
-                _get_supabase().storage.from_("uploads").remove, [storage_path],
-            )
-        except Exception:
-            pass
-        try:
-            await _run_sync(
-                _get_supabase().storage.from_("scheduled-sources").remove, [scheduled_source_path],
-            )
-        except Exception:
-            pass
-        raise HTTPException(status_code=500, detail=f"Failed to save permanent copy: {str(e)}")
+        except Exception as e:
+            try:
+                await _run_sync(
+                    _get_supabase().storage.from_("uploads").remove, [storage_path],
+                )
+            except Exception:
+                pass
+            raise HTTPException(status_code=500, detail=f"Failed to save permanent copy: {str(e)}")
 
     columns_meta_json = json.dumps(columns_meta)
     expires_at = datetime.now(timezone.utc) + timedelta(hours=24)

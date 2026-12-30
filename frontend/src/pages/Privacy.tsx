@@ -42,7 +42,7 @@ export default function Privacy() {
 
           <h2 className="font-semibold text-ink dark:text-paper text-base mt-6">Data Storage & Security</h2>
           <p>Your reports and uploaded data are stored securely on Supabase (PostgreSQL) and Supabase Storage. We use encryption in transit (TLS) and encrypt stored API keys at rest.</p>
-          <p>We retain your data for as long as your account is active. You may request deletion at any time by contacting us.</p>
+          <p>We delete the CSV or Excel file you upload as soon as your report is generated. If you set up a scheduled report from an uploaded file, we keep that file only while the schedule exists, so the report can run again. Deleting the schedule deletes the file. On Agency plans, we also keep a copy of the uploaded file so PowerPoint exports can be generated from your report later. We retain your remaining account data for as long as your account is active. You may request deletion at any time by contacting us.</p>
           <p>Naxely's infrastructure providers (Supabase, Render, Vercel) may process or store data outside your home country. By using Naxely, you consent to this transfer, which is protected by the security measures described above.</p>
 
           <h2 className="font-semibold text-ink dark:text-paper text-base mt-6">Third-Party Services</h2>
@@ -79,7 +79,7 @@ export default function Privacy() {
           <h2 className="font-semibold text-ink dark:text-paper text-base mt-6">Changes to This Policy</h2>
           <p>We may update this policy from time to time. Material changes will be communicated via email or through the service.</p>
 
-          <p className="mt-8 text-xs text-ink/40">Last updated: July 2026</p>
+          <p className="mt-8 text-xs text-ink/40">Last updated: December 2026</p>
         </div>
       </div>
     </div>

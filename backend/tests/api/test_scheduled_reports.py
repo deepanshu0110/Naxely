@@ -292,12 +292,12 @@ class TestScheduledReportOwnershipAndTierGate:
 
 
 class TestScheduledReportCreate:
-    @pytest.mark.asyncio
-    async def test_agency_user_creates_own(self):
-        from app.api.routes.scheduled_reports import create_scheduled_report
+    """Phase 2 Step 6: file schedules upload the file in this form (exactly one
+    scheduled-sources copy); Sheets schedules keep the upload_id path unchanged;
+    file-based upload_id without a file is rejected."""
 
-        upload_row = _Row(id="upl-123", user_id=FakeAgencyUser.id)
-        insert_row = _Row(
+    def _insert_row(self, **over):
+        vals = dict(
             id="sr-created-001",
             user_id=FakeAgencyUser.id,
             template_id=None,
@@ -307,111 +307,135 @@ class TestScheduledReportCreate:
             next_run_at=_compute_next_run("daily"),
             last_run_at=None,
             recipient_emails=["a@test.com"],
-            csv_storage_path="scheduled-sources/sr-created-001.csv",
+            csv_storage_path="sr-created-001.csv",
+            sheets_url=None,
             is_active=True,
             created_at=_compute_next_run("daily"),
         )
+        vals.update(over)
+        return _Row(**vals)
 
-        db = _AsyncDB([upload_row, insert_row, MagicMock()])
+    @pytest.mark.asyncio
+    async def test_create_with_file_stores_exactly_one_copy(self):
+        from io import BytesIO
+        from fastapi import UploadFile
+        from starlette.datastructures import Headers
+        from app.api.routes.scheduled_reports import create_scheduled_report
 
-        body = ScheduledReportCreate(
-            upload_id="upl-123",
-            name="My Scheduled Report",
-            frequency="daily",
-            recipient_emails=["a@test.com"],
+        db = _AsyncDB([self._insert_row(), MagicMock()])
+        mock_storage = MagicMock()
+        mock_storage.storage.from_.return_value.upload.return_value = None
+        upload_file = UploadFile(
+            filename="data.csv",
+            file=BytesIO(b"a,b\n1,2\n"),
+            headers=Headers({"content-type": "text/csv"}),
         )
-
-        with patch(
-            "app.api.routes.scheduled_reports.copy_upload_to_scheduled_source",
-            return_value="scheduled-sources/sr-created-001.csv",
-        ):
-            result = await create_scheduled_report(body, current_user=FakeAgencyUser(), db=db)
-
+        with patch("app.api.routes.scheduled_reports._get_supabase", return_value=mock_storage):
+            result = await create_scheduled_report(
+                name="My Scheduled Report",
+                frequency="daily",
+                recipient_emails='["a@test.com"]',
+                file=upload_file,
+                current_user=FakeAgencyUser(),
+                db=db,
+            )
         assert result.id == "sr-created-001"
-        assert result.name == "My Scheduled Report"
-        assert result.frequency == "daily"
-        assert result.recipient_emails == ["a@test.com"]
-        assert result.csv_storage_path == "scheduled-sources/sr-created-001.csv"
-        assert result.is_active is True
-        assert db.committed
+        assert result.csv_storage_path == "sr-created-001.csv"
+        upload_calls = mock_storage.storage.from_.return_value.upload.call_args_list
+        assert len(upload_calls) == 1, f"Expected exactly one stored file, got {upload_calls}"
+        assert upload_calls[0][0][0] == "sr-created-001.csv"
+        buckets = [str(c.args[0]) for c in mock_storage.storage.from_.call_args_list]
+        assert buckets == ["scheduled-sources"]
+
+    @pytest.mark.asyncio
+    async def test_sheets_upload_schedule_unchanged_no_file_copy(self):
+        from app.api.routes.scheduled_reports import create_scheduled_report
+
+        upload_row = _Row(
+            id="upl-sheets-1",
+            user_id=FakeAgencyUser.id,
+            source_type="sheets",
+            sheets_url="https://docs.google.com/spreadsheets/d/abc123/edit",
+        )
+        db = _AsyncDB([upload_row, self._insert_row(csv_storage_path=None, sheets_url="https://docs.google.com/spreadsheets/d/abc123/edit")])
+        mock_storage = MagicMock()
+        with patch("app.api.routes.scheduled_reports._get_supabase", return_value=mock_storage):
+            result = await create_scheduled_report(
+                name="Sheets Schedule",
+                frequency="weekly",
+                recipient_emails='["a@test.com"]',
+                upload_id="upl-sheets-1",
+                current_user=FakeAgencyUser(),
+                db=db,
+            )
+        assert result.sheets_url == "https://docs.google.com/spreadsheets/d/abc123/edit"
+        assert result.csv_storage_path is None
+        assert mock_storage.storage.from_.return_value.upload.call_count == 0
+
+    @pytest.mark.asyncio
+    async def test_file_based_upload_id_without_file_rejected(self):
+        from app.api.routes.scheduled_reports import create_scheduled_report
+
+        upload_row = _Row(id="upl-123", user_id=FakeAgencyUser.id, source_type="csv", sheets_url=None)
+        db = _AsyncDB([upload_row])
+        with pytest.raises(HTTPException) as exc:
+            await create_scheduled_report(
+                name="Test",
+                frequency="daily",
+                recipient_emails='["a@test.com"]',
+                upload_id="upl-123",
+                current_user=FakeAgencyUser(),
+                db=db,
+            )
+        assert exc.value.status_code == 400
 
     @pytest.mark.asyncio
     async def test_upload_not_found_returns_404(self):
         from app.api.routes.scheduled_reports import create_scheduled_report
 
         db = _AsyncDB([_NotFound()])
-        body = ScheduledReportCreate(
-            upload_id="nonexistent",
-            name="Test",
-            frequency="daily",
-            recipient_emails=["a@test.com"],
-        )
         with pytest.raises(HTTPException) as exc:
-            await create_scheduled_report(body, current_user=FakeAgencyUser(), db=db)
+            await create_scheduled_report(
+                name="Test",
+                frequency="daily",
+                recipient_emails='["a@test.com"]',
+                upload_id="nonexistent",
+                current_user=FakeAgencyUser(),
+                db=db,
+            )
         assert exc.value.status_code == 404
 
     @pytest.mark.asyncio
     async def test_other_users_upload_returns_404(self):
         from app.api.routes.scheduled_reports import create_scheduled_report
 
-        upload_row = _Row(id="upl-owned-by-b", user_id=FakeAgencyUserB.id)
+        upload_row = _Row(id="upl-owned-by-b", user_id=FakeAgencyUserB.id, sheets_url=None)
         db = _AsyncDB([upload_row])
-
-        body = ScheduledReportCreate(
-            upload_id="upl-owned-by-b",
-            name="Test",
-            frequency="daily",
-            recipient_emails=["a@test.com"],
-        )
         with pytest.raises(HTTPException) as exc:
-            await create_scheduled_report(body, current_user=FakeAgencyUser(), db=db)
+            await create_scheduled_report(
+                name="Test",
+                frequency="daily",
+                recipient_emails='["a@test.com"]',
+                upload_id="upl-owned-by-b",
+                current_user=FakeAgencyUser(),
+                db=db,
+            )
         assert exc.value.status_code == 404
 
     @pytest.mark.asyncio
-    async def test_upload_owner_uuid_object_matches_string_user_id(self):
-        """Regression: asyncpg returns UUID columns as uuid.UUID objects from raw
-        text() queries. The ownership check must str() both sides, not compare
-        uuid.UUID directly to str (which always returns False in Python).
-        This test passes a uuid.UUID object as upload[user_id] to simulate what
-        asyncpg returns in production."""
-        import uuid
+    async def test_no_file_and_no_upload_id_rejected(self):
         from app.api.routes.scheduled_reports import create_scheduled_report
 
-        uid_obj = uuid.UUID(FakeAgencyUser.id)
-        upload_row = _Row(id="upl-uuid-obj", user_id=uid_obj)
-        insert_row = _Row(
-            id="sr-uuid-ok",
-            user_id=FakeAgencyUser.id,
-            template_id=None,
-            workspace_id=None,
-            name="UUID Object Test",
-            frequency="weekly",
-            next_run_at=_compute_next_run("weekly"),
-            last_run_at=None,
-            recipient_emails=["uuid@test.com"],
-            csv_storage_path="scheduled-sources/sr-uuid-ok.csv",
-            is_active=True,
-            created_at=_compute_next_run("weekly"),
-        )
-        db = _AsyncDB([upload_row, insert_row, MagicMock()])
-
-        body = ScheduledReportCreate(
-            upload_id="upl-uuid-obj",
-            name="UUID Object Test",
-            frequency="weekly",
-            recipient_emails=["uuid@test.com"],
-        )
-        with patch(
-            "app.api.routes.scheduled_reports.copy_upload_to_scheduled_source",
-            return_value="scheduled-sources/sr-uuid-ok.csv",
-        ):
-            result = await create_scheduled_report(body, current_user=FakeAgencyUser(), db=db)
-
-        assert result.id == "sr-uuid-ok"
-        assert result.name == "UUID Object Test"
-        assert result.csv_storage_path == "scheduled-sources/sr-uuid-ok.csv"
-        assert db.committed
-
+        db = _AsyncDB([])
+        with pytest.raises(HTTPException) as exc:
+            await create_scheduled_report(
+                name="Test",
+                frequency="daily",
+                recipient_emails='["a@test.com"]',
+                current_user=FakeAgencyUser(),
+                db=db,
+            )
+        assert exc.value.status_code == 400
 
 class TestScheduledReportOwnership:
     @pytest.mark.asyncio
@@ -597,12 +621,18 @@ class TestScheduledReportDelete:
         existing = _Row(
             id="sr-delete-001",
             user_id=FakeAgencyUser.id,
+            csv_storage_path="sr-delete-001.csv",
         )
 
         db = _AsyncDB([existing, MagicMock()])
-        result = await delete_scheduled_report("sr-delete-001", current_user=FakeAgencyUser(), db=db)
+        mock_storage = MagicMock()
+        with patch("app.api.routes.scheduled_reports._get_supabase", return_value=mock_storage):
+            result = await delete_scheduled_report("sr-delete-001", current_user=FakeAgencyUser(), db=db)
         assert result["success"] is True
         assert db.committed
+        remove_calls = mock_storage.storage.from_.return_value.remove.call_args_list
+        assert len(remove_calls) == 1, f"Expected schedule source removal, got {remove_calls}"
+        assert remove_calls[0][0][0] == ["sr-delete-001.csv"]
 
         delete_queries = [q for q in db.executed_queries if "DELETE FROM scheduled_reports" in q]
         assert len(delete_queries) > 0

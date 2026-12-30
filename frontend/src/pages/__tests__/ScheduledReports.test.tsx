@@ -193,21 +193,13 @@ describe('ScheduledReports', () => {
     expect(fileInput).toBeInTheDocument()
   })
 
-  it('captures upload_id from upload response and shows filename', async () => {
+  it('keeps the selected file locally and submits it as FormData with the schedule', async () => {
     const user = userEvent.setup()
     vi.mocked(useAuthStore).mockReturnValue({
       user: { tier: 'agency', full_name: 'Agency User', email: 'agency@test.com' },
     })
     vi.mocked(api.get).mockResolvedValue({ data: [] })
-    vi.mocked(api.post).mockImplementation(async (url: string) => {
-      if (url === '/reports/upload') {
-        return { data: { upload_id: 'up-123', filename: 'test.csv' } }
-      }
-      if (url === '/scheduled-reports') {
-        return { data: { id: 'sr-new' } }
-      }
-      return { data: {} }
-    })
+    vi.mocked(api.post).mockResolvedValue({ data: { id: 'sr-new' } })
     renderPage()
     await waitFor(() => {
       expect(screen.getByText('Create Schedule')).toBeInTheDocument()
@@ -222,21 +214,40 @@ describe('ScheduledReports', () => {
     await user.upload(fileInput, testFile)
 
     await waitFor(() => {
-      expect(toast.success).toHaveBeenCalledWith('File uploaded')
+      expect(toast.success).toHaveBeenCalledWith('File selected')
     })
-    // The label text "test.csv" should appear in the uploaded-file display
     expect(screen.getByText('test.csv')).toBeInTheDocument()
-    // "Upload CSV or XLSX" placeholder should no longer be visible
     expect(screen.queryByText(/upload csv or xlsx/i)).not.toBeInTheDocument()
+    // Selecting a file must NOT upload it separately anymore.
+    expect(api.post).not.toHaveBeenCalledWith('/reports/upload', expect.anything(), expect.anything())
+
+    await user.type(screen.getByPlaceholderText('Weekly Client Summary'), 'New Test Report')
+    const emailInput = screen.getByPlaceholderText(/enter email/i)
+    await user.type(emailInput, 'test@example.com')
+    await user.keyboard('{Enter}')
+    await user.click(screen.getByRole('button', { name: 'Create' }))
+
+    await waitFor(() => {
+      expect(api.post).toHaveBeenCalledWith(
+        '/scheduled-reports',
+        expect.any(FormData),
+        expect.objectContaining({ headers: { 'Content-Type': 'multipart/form-data' } }),
+      )
+    })
+    const createCall = vi.mocked(api.post).mock.calls.find((c) => c[0] === '/scheduled-reports')
+    const fd = createCall?.[1] as FormData
+    expect(fd.get('name')).toBe('New Test Report')
+    expect(fd.get('recipient_emails')).toBe('["test@example.com"]')
+    expect((fd.get('file') as File).name).toBe('test.csv')
   })
 
-  it('shows error toast when file upload fails', async () => {
+  it('requires a source file before creating a schedule', async () => {
     const user = userEvent.setup()
     vi.mocked(useAuthStore).mockReturnValue({
       user: { tier: 'agency', full_name: 'Agency User', email: 'agency@test.com' },
     })
     vi.mocked(api.get).mockResolvedValue({ data: [] })
-    vi.mocked(api.post).mockRejectedValue(new Error('Network error'))
+    vi.mocked(api.post).mockResolvedValue({ data: { id: 'sr-new' } })
     renderPage()
     await waitFor(() => {
       expect(screen.getByText('Create Schedule')).toBeInTheDocument()
@@ -246,14 +257,14 @@ describe('ScheduledReports', () => {
       expect(screen.getByText('Create Scheduled Report')).toBeInTheDocument()
     })
 
-    const testFile = new File(['col1,col2\n1,2'], 'test.csv', { type: 'text/csv' })
-    const fileInput = screen.getByLabelText(/upload csv/i)
-    await user.upload(fileInput, testFile)
+    await user.type(screen.getByPlaceholderText('Weekly Client Summary'), 'New Test Report')
+    const emailInput = screen.getByPlaceholderText(/enter email/i)
+    await user.type(emailInput, 'test@example.com')
+    await user.keyboard('{Enter}')
+    await user.click(screen.getByRole('button', { name: 'Create' }))
 
-    await waitFor(() => {
-      expect(toast.error).toHaveBeenCalledWith('Failed to upload file')
-    })
-    // Placeholder should still show after failure
+    expect(toast.error).toHaveBeenCalledWith('Please choose a source file')
+    expect(api.post).not.toHaveBeenCalledWith('/scheduled-reports', expect.anything(), expect.anything())
     expect(screen.getByText(/upload csv or xlsx/i)).toBeInTheDocument()
   })
 

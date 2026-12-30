@@ -73,7 +73,7 @@ class TestDeleteAccount:
 
         delete_result = MagicMock()
 
-        db = _AsyncDB([upload_result, report_result, audit_result, delete_result])
+        db = _AsyncDB([upload_result, report_result, MagicMock(), audit_result, delete_result])
 
         mock_supabase = MagicMock()
         mock_storage = MagicMock()
@@ -146,7 +146,7 @@ class TestDeleteAccount:
 
         delete_result = MagicMock()
 
-        db = _AsyncDB([empty_upload_result, empty_report_result, audit_result, delete_result])
+        db = _AsyncDB([empty_upload_result, empty_report_result, MagicMock(), audit_result, delete_result])
 
         mock_supabase = MagicMock()
         mock_storage = MagicMock()
@@ -192,7 +192,7 @@ class TestDeleteAccount:
         audit_result = MagicMock()
         audit_result.mappings.return_value.all.return_value = []
 
-        db = _AsyncDB([upload_result, report_result, audit_result])
+        db = _AsyncDB([upload_result, report_result, MagicMock(), audit_result])
 
         mock_supabase = MagicMock()
         mock_storage = MagicMock()
@@ -242,7 +242,7 @@ class TestDeleteAccount:
 
         delete_result = MagicMock()
 
-        db = _AsyncDB([upload_result, report_result, audit_result, delete_result])
+        db = _AsyncDB([upload_result, report_result, MagicMock(), audit_result, delete_result])
 
         mock_supabase = MagicMock()
         mock_storage = MagicMock()

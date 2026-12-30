@@ -10,7 +10,7 @@ import Modal from '@/components/ui/Modal'
 import UpgradePrompt from '@/components/ui/UpgradePrompt'
 import { useAuthStore } from '@/store/authStore'
 import api from '@/lib/axios'
-import type { ScheduledReport, ScheduledReportCreatePayload, ScheduledReportUpdatePayload } from '@/types/api'
+import type { ScheduledReport, ScheduledReportUpdatePayload } from '@/types/api'
 import toast from 'react-hot-toast'
 
 function formatDate(iso: string | null): string {
@@ -41,9 +41,7 @@ export default function ScheduledReports() {
   const [formEmails, setFormEmails] = useState<string[]>([])
   const [formEmailInput, setFormEmailInput] = useState('')
   const [formEmailError, setFormEmailError] = useState<string | null>(null)
-  const [formUploadId, setFormUploadId] = useState<string | null>(null)
   const [formUploadFile, setFormUploadFile] = useState<File | null>(null)
-  const [formUploading, setFormUploading] = useState(false)
   const [formSubmitting, setFormSubmitting] = useState(false)
   const [formNameError, setFormNameError] = useState<string | null>(null)
 
@@ -78,7 +76,6 @@ export default function ScheduledReports() {
     setFormEmails([])
     setFormEmailInput('')
     setFormEmailError(null)
-    setFormUploadId(null)
     setFormUploadFile(null)
     setFormNameError(null)
     setFormOpen(true)
@@ -92,7 +89,6 @@ export default function ScheduledReports() {
     setFormEmails([...r.recipient_emails])
     setFormEmailInput('')
     setFormEmailError(null)
-    setFormUploadId(null)
     setFormUploadFile(null)
     setFormNameError(null)
     setFormOpen(true)
@@ -128,25 +124,12 @@ export default function ScheduledReports() {
     setFormEmails(formEmails.filter((e) => e !== email))
   }
 
-  async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
+  function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    // Keep the file locally; it is sent once, with the schedule, on submit.
     const file = e.target.files?.[0]
     if (!file) return
     setFormUploadFile(file)
-    setFormUploading(true)
-    try {
-      const formData = new FormData()
-      formData.append('file', file)
-      const { data } = await api.post<{ upload_id: string; filename: string }>('/reports/upload', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      })
-      setFormUploadId(data.upload_id)
-      toast.success('File uploaded')
-    } catch {
-      toast.error('Failed to upload file')
-      setFormUploadFile(null)
-    } finally {
-      setFormUploading(false)
-    }
+    toast.success('File selected')
   }
 
   function validateForm(): boolean {
@@ -163,8 +146,8 @@ export default function ScheduledReports() {
     } else {
       setFormEmailError(null)
     }
-    if (formMode === 'create' && !formUploadId) {
-      toast.error('Please upload a source file')
+    if (formMode === 'create' && !formUploadFile) {
+      toast.error('Please choose a source file')
       valid = false
     }
     return valid
@@ -175,13 +158,14 @@ export default function ScheduledReports() {
     setFormSubmitting(true)
     try {
       if (formMode === 'create') {
-        const payload: ScheduledReportCreatePayload = {
-          upload_id: formUploadId!,
-          name: formName.trim(),
-          frequency: formFrequency,
-          recipient_emails: formEmails,
-        }
-        await api.post('/scheduled-reports', payload)
+        const formData = new FormData()
+        formData.append('file', formUploadFile!)
+        formData.append('name', formName.trim())
+        formData.append('frequency', formFrequency)
+        formData.append('recipient_emails', JSON.stringify(formEmails))
+        await api.post('/scheduled-reports', formData, {
+          headers: { 'Content-Type': 'multipart/form-data' },
+        })
         toast.success('Scheduled report created')
       } else {
         const payload: ScheduledReportUpdatePayload = {
@@ -422,12 +406,12 @@ export default function ScheduledReports() {
           {formMode === 'create' && (
             <div>
               <label className="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">Source File</label>
-              {formUploadId ? (
+              {formUploadFile ? (
                 <div className="flex items-center gap-2 rounded-lg border border-mint/30 bg-mint/5 px-3 py-2 text-sm text-mint dark:border-mint/20 dark:bg-mint/10">
                   <Upload className="h-4 w-4" />
                   <span className="flex-1 truncate">{formUploadFile?.name}</span>
                   <button
-                    onClick={() => { setFormUploadId(null); setFormUploadFile(null) }}
+                    onClick={() => { setFormUploadFile(null) }}
                     className="text-mint/60 hover:text-mint"
                   >
                     <X className="h-4 w-4" />
@@ -436,12 +420,11 @@ export default function ScheduledReports() {
               ) : (
                 <label className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border-2 border-dashed border-slate px-4 py-3 text-sm text-gray-500 transition-colors hover:border-amber-400 hover:text-amber-600 dark:border-gray-600 dark:hover:border-amber-500 dark:hover:text-amber-400">
                   <Upload className="h-4 w-4" />
-                  <span>{formUploading ? 'Uploading...' : 'Upload CSV or XLSX'}</span>
+                  <span>Upload CSV or XLSX</span>
                   <input
                     type="file"
                     accept=".csv,.xlsx"
                     onChange={handleFileUpload}
-                    disabled={formUploading}
                     className="hidden"
                   />
                 </label>

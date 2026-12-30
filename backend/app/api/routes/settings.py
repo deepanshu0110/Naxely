@@ -437,6 +437,29 @@ async def delete_account(
     except Exception as e:
         logger.warning("Storage cleanup during account deletion (non-fatal): %s", e)
 
+    # Agency permanent/ copies (PPTX source) and schedule source files go too.
+    try:
+        perm = await _run_sync(_get_supabase().storage.from_("uploads").list, f"permanent/{uid}")
+        perm_paths = [f"permanent/{uid}/{o.get('name')}" for o in (perm or []) if o.get("name")]
+        if perm_paths:
+            await _run_sync(_get_supabase().storage.from_("uploads").remove, perm_paths)
+    except Exception as e:
+        logger.warning("Permanent-copy cleanup during account deletion (non-fatal): %s", e)
+    try:
+        sched_result = await db.execute(
+            text("SELECT csv_storage_path FROM scheduled_reports WHERE user_id = :uid"),
+            {"uid": uid},
+        )
+        sched_paths = [
+            r["csv_storage_path"].split("/")[-1]
+            for r in sched_result.mappings().all()
+            if r.get("csv_storage_path")
+        ]
+        if sched_paths:
+            await _run_sync(_get_supabase().storage.from_("scheduled-sources").remove, sched_paths)
+    except Exception as e:
+        logger.warning("Schedule-source cleanup during account deletion (non-fatal): %s", e)
+
     # Lightweight audit log before cascade — so a delete shortly after a failed download is visible next time
     try:
         audit_rows = await db.execute(

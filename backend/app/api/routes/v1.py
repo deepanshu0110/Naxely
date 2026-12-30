@@ -58,6 +58,7 @@ async def api_create_report(
         filename=file.filename or "upload.csv",
         df=df,
         excel_sheet_info=excel_sheet_info,
+        keep_permanent=(getattr(current_user, "tier", None) == "agency"),
     )
 
     report_id = str(uuid.uuid4())
