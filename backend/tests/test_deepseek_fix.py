@@ -98,7 +98,8 @@ class TestDeepSeekErrorHandling:
         assert call_kwargs is not None
         _, kwargs = call_kwargs
         assert kwargs.get("base_url") == "https://api.deepseek.com/v1"
-        assert captured_kwargs.get("model") == "deepseek-chat"
+        # Phase 2 Step 2: retired deepseek-chat resolves to current default.
+        assert captured_kwargs.get("model") == "deepseek-flash"
 
     def test_deepseek_api_key_save_rejects_invalid_format(self):
         import re

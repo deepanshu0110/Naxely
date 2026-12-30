@@ -57,14 +57,38 @@ class SummaryResult:
         return bool(self.full_text.strip())
 
 PROVIDER_CONFIG: dict[str, dict[str, str | None]] = {
-    "gemini":    {"base_url": None,                              "model": "gemini-2.0-flash"},
-    "openai":    {"base_url": "https://api.openai.com/v1",       "model": "gpt-4o"},
+    "gemini":    {"base_url": None,                              "model": "gemini-3.6-flash"},
+    "openai":    {"base_url": "https://api.openai.com/v1",       "model": "gpt-6-luna"},
     "claude":    {"base_url": None,                              "model": "claude-sonnet-4-6"},
     "groq":      {"base_url": "https://api.groq.com/openai/v1",  "model": "openai/gpt-oss-120b"},
-    "deepseek":  {"base_url": "https://api.deepseek.com/v1",     "model": "deepseek-chat"},
+    "deepseek":  {"base_url": "https://api.deepseek.com/v1",     "model": "deepseek-flash"},
     "mistral":   {"base_url": "https://api.mistral.ai/v1",       "model": "mistral-large-latest"},
-    "together":  {"base_url": "https://api.together.xyz/v1",     "model": "meta-llama/Meta-Llama-3.3-70B-Instruct-Turbo"},
+    "together":  {"base_url": "https://api.together.xyz/v1",     "model": "meta-models/Muse-Glimmer-30B"},
 }
+
+# Retired model IDs (provider shutdowns): gemini-2.0-flash 2026-06-01,
+# deepseek-chat 2026-07-24, Together Llama-3.3-70B-Turbo serverless 2026-10-22,
+# gpt-4o API 2027-01-14. A stored/passed retired ID falls back to the current
+# default instead of failing the user's report; logged once per process.
+RETIRED_MODELS: dict[str, set[str]] = {
+    "gemini": {"gemini-2.0-flash", "gemini-2.0-flash-001", "gemini-2.0-flash-lite"},
+    "openai": {"gpt-4o", "gpt-4o-2024-08-06", "gpt-4o-2024-11-20", "gpt-4o-mini"},
+    "deepseek": {"deepseek-chat", "deepseek-reasoner"},
+    "together": {"meta-llama/Meta-Llama-3.3-70B-Instruct-Turbo", "meta-llama/Llama-3.3-70B-Instruct-Turbo"},
+}
+_fallback_logged: set[tuple[str, str]] = set()
+
+
+def resolve_model(provider: str, stored_model: str | None = None) -> str | None:
+    if provider == "openai_compat":
+        provider = "openai"
+    default = (PROVIDER_CONFIG.get(provider) or {}).get("model")
+    if stored_model and stored_model in RETIRED_MODELS.get(provider, set()):
+        if (provider, stored_model) not in _fallback_logged:
+            _fallback_logged.add((provider, stored_model))
+            logger.warning("retired model %s for %s — falling back to %s", stored_model, provider, default)
+        return default
+    return stored_model or default
 
 
 def _get_user_provider_config(user) -> tuple[str, str, str | None]:
@@ -227,7 +251,7 @@ def get_user_api_key(user: User) -> tuple[str | None, str | None, str | None]:
 
 
 def call_openai(prompt: str, system: str, api_key: str, timeout: int = 25) -> str:
-    result = call_openai_compat(prompt, system, api_key, timeout, base_url="https://api.openai.com/v1", model="gpt-4o")
+    result = call_openai_compat(prompt, system, api_key, timeout, base_url="https://api.openai.com/v1", model="gpt-6-luna")
     if result is None:
         return ""
     return result
@@ -281,13 +305,14 @@ def _is_retryable_anthropic_error(exc: Exception) -> bool:
 
 
 def call_openai_compat(prompt: str, system: str, api_key: str, timeout: int = 25, base_url: str | None = None, model: str | None = None) -> str | None:
+    model = resolve_model(_infer_provider(base_url), model)
     client = OpenAI(api_key=api_key, timeout=timeout, base_url=base_url)
     result = None
     try:
         for attempt in range(3):
             try:
                 kwargs = _sanitize_kwargs({
-                    "model": model or "gpt-4o",
+                    "model": model or "gpt-6-luna",
                     "messages": [
                         {"role": "system", "content": system},
                         {"role": "user", "content": prompt},
@@ -295,6 +320,9 @@ def call_openai_compat(prompt: str, system: str, api_key: str, timeout: int = 25
                     "temperature": 0.4,
                     "max_tokens": 1024,
                 }, base_url)
+                # deepseek-flash thinks by default; old deepseek-chat did not.
+                if base_url and "deepseek.com" in base_url and model == "deepseek-flash":
+                    kwargs["extra_body"] = {"thinking": {"type": "disabled"}}
                 response = client.chat.completions.create(**kwargs)
                 result = response.choices[0].message.content
                 break
@@ -405,7 +433,8 @@ def call_claude(prompt: str, system: str, api_key: str, timeout: int = 25) -> st
 
 
 def call_gemini(prompt: str, system: str, api_key: str, timeout: int = 25) -> str:
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{settings.GEMINI_MODEL}:generateContent?key={api_key}"
+    gemini_model = resolve_model("gemini", settings.GEMINI_MODEL)
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{gemini_model}:generateContent?key={api_key}"
     payload: dict[str, Any] = {
         "system_instruction": {"parts": [{"text": system}]},
         "contents": [{"parts": [{"text": prompt}]}],

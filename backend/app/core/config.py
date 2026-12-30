@@ -14,7 +14,7 @@ class Settings(BaseSettings):
     DODO_PRO_PRODUCT_ID: str = ""
     DODO_AGENCY_PRODUCT_ID: str = ""
     DODO_ENVIRONMENT: str = "test_mode"
-    GEMINI_MODEL: str = "gemini-2.0-flash"
+    GEMINI_MODEL: str = "gemini-3.6-flash"
     GEMINI_API_KEY: str = ""
     # House AI key for Free tier (BYOK not required). Backend-only secret —
     # never sent to the frontend, never logged. Kill switch: when

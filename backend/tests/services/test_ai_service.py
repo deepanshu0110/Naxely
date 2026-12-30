@@ -337,7 +337,7 @@ class TestDeepSeekValidation:
             mock_call.return_value = {"choices": [{"message": {"content": "ok"}}]}
             validate_api_key(provider="deepseek", api_key="sk-abc123")
         call_kwargs = mock_call.call_args
-        assert "deepseek-chat" in str(call_kwargs)
+        assert "deepseek-flash" in str(call_kwargs)
 
     def test_deepseek_base_url_correct(self):
         from app.services.ai_service import validate_api_key
@@ -702,7 +702,7 @@ class TestCallAiDispatch:
             result = ai_service_mod._call_ai("openai", "p", "s", "k")
         assert result == "resp"
         mock.assert_called_once_with("p", "s", "k", 25,
-            base_url="https://api.openai.com/v1", model="gpt-4o")
+            base_url="https://api.openai.com/v1", model="gpt-6-luna")
 
     def test_call_ai_groq(self):
         from app.services import ai_service as ai_service_mod
@@ -718,7 +718,7 @@ class TestCallAiDispatch:
             result = ai_service_mod._call_ai("deepseek", "p", "s", "k")
         assert result == "resp"
         mock.assert_called_once_with("p", "s", "k", 25,
-            base_url="https://api.deepseek.com/v1", model="deepseek-chat")
+            base_url="https://api.deepseek.com/v1", model="deepseek-flash")
 
     def test_call_ai_mistral(self):
         from app.services import ai_service as ai_service_mod
