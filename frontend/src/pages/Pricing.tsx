@@ -15,7 +15,7 @@ const plans = [
       'CSV upload',
       'Basic charts (bar, line, pie)',
       'PDF with watermark',
-      'Use your own OpenAI key to keep AI costs low (optional)',
+      'AI included — no key needed',
       'Email support',
     ],
     cta: 'Start Free',
@@ -39,7 +39,7 @@ const plans = [
       'Google Sheets connector',
       'Scheduled reports',
       'Shareable links',
-      'Use your own OpenAI key to keep AI costs low (optional)',
+      'Uses your own AI key (OpenAI, Claude, Gemini and others). You pay your provider directly, with no markup.',
     ],
     cta: 'Upgrade to Pro',
     ctaVariant: 'filled' as const,
@@ -74,7 +74,7 @@ const faqs = [
   },
   {
     q: 'What AI providers are supported?',
-    a: 'Gemini, Groq, DeepSeek, OpenAI, Claude, Mistral, and Together AI — bring your own API key, no markup.',
+    a: 'Gemini, Groq, DeepSeek, OpenAI, Claude, Mistral, and Together AI. Free includes AI with no key needed; on Pro and Agency you bring your own key, with no markup.',
   },
   {
     q: 'Is my data secure?',
@@ -106,7 +106,7 @@ export default function Pricing() {
         <meta name="twitter:description" content="Simple, transparent pricing for Naxely — Free, Pro ($29/mo), and Agency ($79/mo) plans." />
         <meta name="twitter:image" content="https://www.naxely.com/og-image.png" />
         <script type="application/ld+json">{JSON.stringify({"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.naxely.com/"},{"@type":"ListItem","position":2,"name":"Pricing","item":"https://www.naxely.com/pricing"}]})}</script>
-        <script type="application/ld+json">{JSON.stringify({"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Can I cancel anytime?","acceptedAnswer":{"@type":"Answer","text":"Yes, cancel any time — access continues until the end of your billing period."}},{"@type":"Question","name":"Do I need a credit card for the free plan?","acceptedAnswer":{"@type":"Answer","text":"No. The free plan requires no payment information."}},{"@type":"Question","name":"What AI providers are supported?","acceptedAnswer":{"@type":"Answer","text":"Gemini, Groq, DeepSeek, OpenAI, Claude, Mistral, and Together AI — bring your own API key, no markup."}},{"@type":"Question","name":"Is my data secure?","acceptedAnswer":{"@type":"Answer","text":"Yes — files are encrypted in transit and at rest. CSV files are deleted immediately after your report is generated."}},{"@type":"Question","name":"Can agencies white-label reports?","acceptedAnswer":{"@type":"Answer","text":"Yes — the Agency plan removes all Naxely branding."}}]})}</script>
+        <script type="application/ld+json">{JSON.stringify({"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Can I cancel anytime?","acceptedAnswer":{"@type":"Answer","text":"Yes, cancel any time — access continues until the end of your billing period."}},{"@type":"Question","name":"Do I need a credit card for the free plan?","acceptedAnswer":{"@type":"Answer","text":"No. The free plan requires no payment information."}},{"@type":"Question","name":"What AI providers are supported?","acceptedAnswer":{"@type":"Answer","text":"Gemini, Groq, DeepSeek, OpenAI, Claude, Mistral, and Together AI. Free includes AI with no key needed; on Pro and Agency you bring your own key, with no markup."}},{"@type":"Question","name":"Is my data secure?","acceptedAnswer":{"@type":"Answer","text":"Yes — files are encrypted in transit and at rest. CSV files are deleted immediately after your report is generated."}},{"@type":"Question","name":"Can agencies white-label reports?","acceptedAnswer":{"@type":"Answer","text":"Yes — the Agency plan removes all Naxely branding."}}]})}</script>
         <script type="application/ld+json">{JSON.stringify({"@context":"https://schema.org","@type":"Product","name":"Naxely","url":"https://www.naxely.com/pricing","description":"Simple, transparent pricing for Naxely. Start free, upgrade when you need more. Plans from $0 to $79/month.","brand":{"@type":"Organization","name":"Naxely"},"offers":plans.map((p)=>({"@type":"Offer","name":p.name,"price":p.price.replace("$",""),"priceCurrency":"USD","url":p.name==="Free"?`https://www.naxely.com${p.href}`:"https://www.naxely.com/pricing","availability":"https://schema.org/InStock"}))})}</script>
       </Head>
       <Navbar />

@@ -48,6 +48,13 @@ describe('Pricing page', () => {
     expect(screen.getByText('Agency')).toBeInTheDocument()
   })
 
+  it('BYOK wording: Free includes AI, Pro requires own key (no "(optional)")', () => {
+    renderPage()
+    expect(screen.getByText('AI included — no key needed')).toBeInTheDocument()
+    expect(screen.getByText(/Uses your own AI key \(OpenAI, Claude, Gemini and others\)/)).toBeInTheDocument()
+    expect(screen.queryByText(/Use your own OpenAI key/)).not.toBeInTheDocument()
+  })
+
   it('Pro card shows "Most Popular" badge', () => {
     renderPage()
     expect(screen.getByText('Most Popular')).toBeInTheDocument()

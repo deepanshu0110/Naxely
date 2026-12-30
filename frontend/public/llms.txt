@@ -65,7 +65,7 @@ Naxely is a SaaS platform that lets you upload a CSV file or connect a Google Sh
 
 All prices in USD. No credit card required for the Free plan.
 
-- **Free** — $0/month: 3 reports/month, CSV upload, Google Sheets connector, basic charts (bar, line, pie), PDF with Naxely watermark, BYOK AI key, email support
+- **Free** — $0/month: 3 reports/month, CSV upload, Google Sheets connector, basic charts (bar, line, pie), PDF with Naxely watermark, AI included, no key needed, email support
 - **Pro** — $29/month: Unlimited reports, AI Executive Summary, AI Insight Cards, Anomaly Detection, 16 chart types, custom branding (logo + colour), no watermark, scheduled reports, shareable links, BYOK AI key
 - **Agency** — $79/month: Everything in Pro, PowerPoint export, full white-label reports (no Naxely branding), programmatic API access, priority support from founder
 
