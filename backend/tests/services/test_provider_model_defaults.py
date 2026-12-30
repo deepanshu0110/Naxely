@@ -5,7 +5,7 @@ import pytest
 
 def test_gemini_default_is_current():
     from app.services.ai_service import PROVIDER_CONFIG
-    assert PROVIDER_CONFIG["gemini"]["model"] == "gemini-3.6-flash"
+    assert PROVIDER_CONFIG["gemini"]["model"] == "gemini-3.5-flash-lite"
 
 
 def test_openai_default_is_current():
@@ -37,7 +37,7 @@ def test_retired_stored_model_falls_back_to_default(provider, retired):
 def test_non_retired_stored_model_passes_through():
     from app.services.ai_service import resolve_model
     assert resolve_model("openai", "some-custom-model") == "some-custom-model"
-    assert resolve_model("gemini", None) == "gemini-3.6-flash"
+    assert resolve_model("gemini", None) == "gemini-3.5-flash-lite"
 
 
 def test_retired_fallback_logs_once(caplog):

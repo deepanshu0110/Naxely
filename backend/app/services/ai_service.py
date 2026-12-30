@@ -57,7 +57,7 @@ class SummaryResult:
         return bool(self.full_text.strip())
 
 PROVIDER_CONFIG: dict[str, dict[str, str | None]] = {
-    "gemini":    {"base_url": None,                              "model": "gemini-3.6-flash"},
+    "gemini":    {"base_url": None,                              "model": "gemini-3.5-flash-lite"},
     "openai":    {"base_url": "https://api.openai.com/v1",       "model": "gpt-6-luna"},
     "claude":    {"base_url": None,                              "model": "claude-sonnet-4-6"},
     "groq":      {"base_url": "https://api.groq.com/openai/v1",  "model": "openai/gpt-oss-120b"},
